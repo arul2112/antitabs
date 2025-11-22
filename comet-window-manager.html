@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comet Browser - Canvas Window Manager</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            background: #0d0d0d;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Main Canvas Container */
+        #canvas-desktop {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            background: linear-gradient(135deg, #0f0f0f 0%, #1a1a1a 100%);
+        }
+
+        /* Floating Windows */
+        .window {
+            position: absolute;
+            background: #1e1e1e;
+            border: 1px solid #333;
+            border-radius: 8px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            min-width: 400px;
+            min-height: 300px;
+        }
+
+        .window.active {
+            box-shadow: 0 10px 50px rgba(0,100,200,0.3);
+            border-color: #0066cc;
+        }
+
+        /* Window Title Bar */
+        .window-titlebar {
+            height: 35px;
+            background: #2a2a2a;
+            border-radius: 8px 8px 0 0;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            cursor: move;
+            user-select: none;
+        }
+
+        .window.active .window-titlebar {
+            background: linear-gradient(90deg, #0066cc, #0052a3);
+        }
+
+        /* Window Controls */
+        .window-controls {
+            display: flex;
+            gap: 8px;
+            margin-right: 12px;
+        }
+
+        .window-control {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .window-control:hover {
+            opacity: 0.8;
+        }
+
+        .window-control.close {
+            background: #ff5f57;
+        }
+
+        .window-control.minimize {
+            background: #ffbd2e;
+        }
+
+        .window-control.maximize {
+            background: #28ca42;
+        }
+
+        /* Window Title */
+        .window-title {
+            flex: 1;
+            color: #fff;
+            font-size: 13px;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Tab Bar inside Window */
+        .window-tabs {
+            height: 30px;
+            background: #252525;
+            display: flex;
+            align-items: center;
+            padding: 0 8px;
+            gap: 2px;
+            border-bottom: 1px solid #333;
+        }
+
+        .tab {
+            background: #2a2a2a;
+            color: #999;
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            max-width: 200px;
+            transition: all 0.2s;
+        }
+
+        .tab:hover {
+            background: #333;
+            color: #fff;
+        }
+
+        .tab.active {
+            background: #3a3a3a;
+            color: #fff;
+        }
+
+        .tab-close {
+            width: 14px;
+            height: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 2px;
+            font-size: 10px;
+            transition: background 0.2s;
+        }
+
+        .tab-close:hover {
+            background: rgba(255,255,255,0.1);
+        }
+
+        .new-tab {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #2a2a2a;
+            border-radius: 4px;
+            cursor: pointer;
+            color: #666;
+            font-size: 16px;
+            transition: all 0.2s;
+        }
+
+        .new-tab:hover {
+            background: #333;
+            color: #fff;
+        }
+
+        /* URL Bar */
+        .window-navbar {
+            height: 35px;
+            background: #1a1a1a;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            gap: 8px;
+        }
+
+        .nav-button {
+            width: 28px;
+            height: 28px;
+            background: #2a2a2a;
+            border: none;
+            border-radius: 4px;
+            color: #666;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .nav-button:hover:not(:disabled) {
+            background: #333;
+            color: #fff;
+        }
+
+        .nav-button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .url-bar {
+            flex: 1;
+            height: 28px;
+            background: #2a2a2a;
+            border: 1px solid #333;
+            border-radius: 6px;
+            padding: 0 12px;
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .url-bar:focus {
+            border-color: #0066cc;
+            background: #252525;
+        }
+
+        /* Browser Content Area */
+        .window-content {
+            flex: 1;
+            background: #fff;
+            border-radius: 0 0 8px 8px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .browser-frame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: #fff;
+        }
+
+        /* Resize Handles */
+        .resize-handle {
+            position: absolute;
+            background: transparent;
+        }
+
+        .resize-handle.n { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+        .resize-handle.s { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+        .resize-handle.e { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+        .resize-handle.w { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+        .resize-handle.ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+        .resize-handle.nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+        .resize-handle.se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+        .resize-handle.sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+
+        /* Dock/Taskbar */
+        #dock {
+            position: fixed;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            height: 60px;
+            background: rgba(30, 30, 30, 0.95);
+            backdrop-filter: blur(20px);
+            border-radius: 15px;
+            padding: 8px 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 5px 30px rgba(0,0,0,0.5);
+            z-index: 9999;
+        }
+
+        .dock-item {
+            width: 44px;
+            height: 44px;
+            background: #333;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 12px;
+            position: relative;
+        }
+
+        .dock-item:hover {
+            transform: scale(1.2) translateY(-5px);
+            background: #0066cc;
+        }
+
+        .dock-item.active::after {
+            content: '';
+            position: absolute;
+            bottom: -6px;
+            width: 4px;
+            height: 4px;
+            background: #0066cc;
+            border-radius: 50%;
+        }
+
+        /* Context Menu */
+        .context-menu {
+            position: absolute;
+            background: rgba(30, 30, 30, 0.95);
+            backdrop-filter: blur(20px);
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 4px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+            display: none;
+            z-index: 10000;
+        }
+
+        .context-menu-item {
+            padding: 8px 16px;
+            color: #fff;
+            font-size: 13px;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+
+        .context-menu-item:hover {
+            background: #0066cc;
+        }
+
+        /* Grid Snap Indicator */
+        .snap-indicator {
+            position: absolute;
+            border: 2px dashed #0066cc;
+            background: rgba(0, 102, 204, 0.1);
+            pointer-events: none;
+            display: none;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Main Canvas Desktop -->
+    <div id="canvas-desktop">
+        <!-- Snap Indicator -->
+        <div class="snap-indicator" id="snapIndicator"></div>
+    </div>
+
+    <!-- Dock/Taskbar -->
+    <div id="dock">
+        <div class="dock-item active" data-action="new-window" title="New Window">+</div>
+        <div class="dock-item" data-action="grid" title="Grid View">⊞</div>
+        <div class="dock-item" data-action="cascade" title="Cascade">◫</div>
+    </div>
+
+    <!-- Context Menu -->
+    <div class="context-menu" id="contextMenu">
+        <div class="context-menu-item" data-action="new-window">New Window</div>
+        <div class="context-menu-item" data-action="new-tab">New Tab</div>
+        <div class="context-menu-item" data-action="tile-windows">Tile Windows</div>
+        <div class="context-menu-item" data-action="cascade-windows">Cascade Windows</div>
+    </div>
+
+    <script>
+        class CometWindowManager {
+            constructor() {
+                this.windows = new Map();
+                this.activeWindow = null;
+                this.nextWindowId = 1;
+                this.nextZIndex = 100;
+                this.draggedTab = null;
+                this.init();
+            }
+
+            init() {
+                this.desktop = document.getElementById('canvas-desktop');
+                this.dock = document.getElementById('dock');
+                this.contextMenu = document.getElementById('contextMenu');
+                this.snapIndicator = document.getElementById('snapIndicator');
+                
+                this.setupEventListeners();
+                this.createWindow(); // Create first window
+            }
+
+            setupEventListeners() {
+                // Dock actions
+                this.dock.addEventListener('click', (e) => {
+                    const item = e.target.closest('.dock-item');
+                    if (!item) return;
+                    
+                    const action = item.dataset.action;
+                    switch(action) {
+                        case 'new-window':
+                            this.createWindow();
+                            break;
+                        case 'grid':
+                            this.tileWindows();
+                            break;
+                        case 'cascade':
+                            this.cascadeWindows();
+                            break;
+                    }
+                });
+
+                // Context menu
+                this.desktop.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    this.showContextMenu(e.clientX, e.clientY);
+                });
+
+                this.contextMenu.addEventListener('click', (e) => {
+                    const item = e.target.closest('.context-menu-item');
+                    if (!item) return;
+                    
+                    const action = item.dataset.action;
+                    switch(action) {
+                        case 'new-window':
+                            this.createWindow();
+                            break;
+                        case 'tile-windows':
+                            this.tileWindows();
+                            break;
+                        case 'cascade-windows':
+                            this.cascadeWindows();
+                            break;
+                    }
+                    this.hideContextMenu();
+                });
+
+                // Hide context menu on click
+                document.addEventListener('click', () => this.hideContextMenu());
+
+                // Keyboard shortcuts
+                document.addEventListener('keydown', (e) => {
+                    if (e.ctrlKey || e.metaKey) {
+                        switch(e.key) {
+                            case 'n':
+                                e.preventDefault();
+                                this.createWindow();
+                                break;
+                            case 't':
+                                e.preventDefault();
+                                if (this.activeWindow) {
+                                    this.addTab(this.activeWindow);
+                                }
+                                break;
+                            case 'w':
+                                e.preventDefault();
+                                if (this.activeWindow) {
+                                    const activeTab = this.activeWindow.element.querySelector('.tab.active');
+                                    if (activeTab) {
+                                        this.closeTab(this.activeWindow, activeTab);
+                                    }
+                                }
+                                break;
+                        }
+                    }
+                });
+            }
+
+            createWindow(x = null, y = null) {
+                const windowId = `window-${this.nextWindowId++}`;
+                
+                // Calculate position
+                if (x === null || y === null) {
+                    x = 50 + (this.windows.size * 30);
+                    y = 50 + (this.windows.size * 30);
+                }
+
+                // Create window element
+                const windowEl = document.createElement('div');
+                windowEl.className = 'window';
+                windowEl.id = windowId;
+                windowEl.style.left = `${x}px`;
+                windowEl.style.top = `${y}px`;
+                windowEl.style.width = '800px';
+                windowEl.style.height = '600px';
+                windowEl.style.zIndex = this.nextZIndex++;
+
+                windowEl.innerHTML = `
+                    <div class="window-titlebar">
+                        <div class="window-controls">
+                            <div class="window-control close" data-action="close"></div>
+                            <div class="window-control minimize" data-action="minimize"></div>
+                            <div class="window-control maximize" data-action="maximize"></div>
+                        </div>
+                        <div class="window-title">New Window</div>
+                    </div>
+                    <div class="window-tabs">
+                        <div class="tab active" data-tab-id="1">
+                            <span>New Tab</span>
+                            <span class="tab-close">✕</span>
+                        </div>
+                        <div class="new-tab">+</div>
+                    </div>
+                    <div class="window-navbar">
+                        <button class="nav-button" disabled>←</button>
+                        <button class="nav-button" disabled>→</button>
+                        <button class="nav-button">↻</button>
+                        <input class="url-bar" type="text" placeholder="Enter URL or search..." value="https://example.com">
+                    </div>
+                    <div class="window-content">
+                        <iframe class="browser-frame" src="https://example.com" sandbox="allow-scripts allow-same-origin"></iframe>
+                    </div>
+                    <div class="resize-handle n"></div>
+                    <div class="resize-handle s"></div>
+                    <div class="resize-handle e"></div>
+                    <div class="resize-handle w"></div>
+                    <div class="resize-handle ne"></div>
+                    <div class="resize-handle nw"></div>
+                    <div class="resize-handle se"></div>
+                    <div class="resize-handle sw"></div>
+                `;
+
+                this.desktop.appendChild(windowEl);
+
+                // Store window data
+                const windowData = {
+                    id: windowId,
+                    element: windowEl,
+                    tabs: [{ id: 1, url: 'https://example.com', title: 'New Tab' }],
+                    activeTab: 1,
+                    maximized: false,
+                    minimized: false,
+                    originalBounds: null
+                };
+
+                this.windows.set(windowId, windowData);
+                this.setupWindowEvents(windowData);
+                this.setActiveWindow(windowData);
+
+                return windowData;
+            }
+
+            setupWindowEvents(windowData) {
+                const windowEl = windowData.element;
+                const titlebar = windowEl.querySelector('.window-titlebar');
+                const controls = windowEl.querySelector('.window-controls');
+                const tabsContainer = windowEl.querySelector('.window-tabs');
+                const newTabBtn = windowEl.querySelector('.new-tab');
+                const urlBar = windowEl.querySelector('.url-bar');
+                
+                // Window activation
+                windowEl.addEventListener('mousedown', () => {
+                    this.setActiveWindow(windowData);
+                });
+
+                // Window controls
+                controls.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const control = e.target.closest('.window-control');
+                    if (!control) return;
+                    
+                    const action = control.dataset.action;
+                    switch(action) {
+                        case 'close':
+                            this.closeWindow(windowData);
+                            break;
+                        case 'minimize':
+                            this.minimizeWindow(windowData);
+                            break;
+                        case 'maximize':
+                            this.maximizeWindow(windowData);
+                            break;
+                    }
+                });
+
+                // Window dragging
+                this.setupWindowDrag(windowData, titlebar);
+
+                // Window resizing
+                this.setupWindowResize(windowData);
+
+                // Tab management
+                tabsContainer.addEventListener('click', (e) => {
+                    const tab = e.target.closest('.tab');
+                    const closeBtn = e.target.closest('.tab-close');
+                    
+                    if (closeBtn && tab) {
+                        e.stopPropagation();
+                        this.closeTab(windowData, tab);
+                    } else if (tab) {
+                        this.setActiveTab(windowData, tab);
+                    }
+                });
+
+                // New tab button
+                newTabBtn.addEventListener('click', () => {
+                    this.addTab(windowData);
+                });
+
+                // Tab dragging for creating new windows
+                this.setupTabDrag(windowData);
+
+                // URL bar navigation
+                urlBar.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') {
+                        const url = urlBar.value;
+                        const iframe = windowEl.querySelector('.browser-frame');
+                        
+                        // Basic URL validation and formatting
+                        let finalUrl = url;
+                        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                            if (url.includes('.')) {
+                                finalUrl = 'https://' + url;
+                            } else {
+                                finalUrl = `https://www.google.com/search?q=${encodeURIComponent(url)}`;
+                            }
+                        }
+                        
+                        iframe.src = finalUrl;
+                        urlBar.value = finalUrl;
+                        
+                        // Update tab title
+                        const activeTab = windowEl.querySelector('.tab.active span:first-child');
+                        if (activeTab) {
+                            const domain = new URL(finalUrl).hostname;
+                            activeTab.textContent = domain;
+                        }
+                    }
+                });
+            }
+
+            setupWindowDrag(windowData, titlebar) {
+                let isDragging = false;
+                let startX, startY, windowStartX, windowStartY;
+
+                titlebar.addEventListener('mousedown', (e) => {
+                    if (e.target.closest('.window-controls')) return;
+                    
+                    isDragging = true;
+                    startX = e.clientX;
+                    startY = e.clientY;
+                    
+                    const rect = windowData.element.getBoundingClientRect();
+                    windowStartX = rect.left;
+                    windowStartY = rect.top;
+                    
+                    windowData.element.style.transition = 'none';
+                });
+
+                document.addEventListener('mousemove', (e) => {
+                    if (!isDragging) return;
+                    
+                    const deltaX = e.clientX - startX;
+                    const deltaY = e.clientY - startY;
+                    
+                    let newX = windowStartX + deltaX;
+                    let newY = windowStartY + deltaY;
+                    
+                    // Snap to edges
+                    const snapThreshold = 20;
+                    const desktopRect = this.desktop.getBoundingClientRect();
+                    
+                    if (newX < snapThreshold) newX = 0;
+                    if (newY < snapThreshold) newY = 0;
+                    if (newX + windowData.element.offsetWidth > desktopRect.width - snapThreshold) {
+                        newX = desktopRect.width - windowData.element.offsetWidth;
+                    }
+                    if (newY + windowData.element.offsetHeight > desktopRect.height - snapThreshold - 70) {
+                        newY = desktopRect.height - windowData.element.offsetHeight - 70;
+                    }
+                    
+                    // Show snap indicators for split screen
+                    this.showSnapIndicator(e.clientX, e.clientY, windowData);
+                    
+                    windowData.element.style.left = `${newX}px`;
+                    windowData.element.style.top = `${newY}px`;
+                });
+
+                document.addEventListener('mouseup', (e) => {
+                    if (!isDragging) return;
+                    isDragging = false;
+                    
+                    windowData.element.style.transition = '';
+                    
+                    // Check for snap zones
+                    this.checkSnapZones(e.clientX, e.clientY, windowData);
+                    this.hideSnapIndicator();
+                });
+            }
+
+            setupWindowResize(windowData) {
+                const resizeHandles = windowData.element.querySelectorAll('.resize-handle');
+                
+                resizeHandles.forEach(handle => {
+                    let isResizing = false;
+                    let startX, startY, startWidth, startHeight, startLeft, startTop;
+                    
+                    handle.addEventListener('mousedown', (e) => {
+                        isResizing = true;
+                        startX = e.clientX;
+                        startY = e.clientY;
+                        
+                        const rect = windowData.element.getBoundingClientRect();
+                        startWidth = rect.width;
+                        startHeight = rect.height;
+                        startLeft = rect.left;
+                        startTop = rect.top;
+                        
+                        e.preventDefault();
+                    });
+                    
+                    document.addEventListener('mousemove', (e) => {
+                        if (!isResizing) return;
+                        
+                        const deltaX = e.clientX - startX;
+                        const deltaY = e.clientY - startY;
+                        
+                        if (handle.classList.contains('e')) {
+                            windowData.element.style.width = `${startWidth + deltaX}px`;
+                        }
+                        if (handle.classList.contains('w')) {
+                            windowData.element.style.width = `${startWidth - deltaX}px`;
+                            windowData.element.style.left = `${startLeft + deltaX}px`;
+                        }
+                        if (handle.classList.contains('s')) {
+                            windowData.element.style.height = `${startHeight + deltaY}px`;
+                        }
+                        if (handle.classList.contains('n')) {
+                            windowData.element.style.height = `${startHeight - deltaY}px`;
+                            windowData.element.style.top = `${startTop + deltaY}px`;
+                        }
+                        if (handle.classList.contains('se')) {
+                            windowData.element.style.width = `${startWidth + deltaX}px`;
+                            windowData.element.style.height = `${startHeight + deltaY}px`;
+                        }
+                        if (handle.classList.contains('sw')) {
+                            windowData.element.style.width = `${startWidth - deltaX}px`;
+                            windowData.element.style.height = `${startHeight + deltaY}px`;
+                            windowData.element.style.left = `${startLeft + deltaX}px`;
+                        }
+                        if (handle.classList.contains('ne')) {
+                            windowData.element.style.width = `${startWidth + deltaX}px`;
+                            windowData.element.style.height = `${startHeight - deltaY}px`;
+                            windowData.element.style.top = `${startTop + deltaY}px`;
+                        }
+                        if (handle.classList.contains('nw')) {
+                            windowData.element.style.width = `${startWidth - deltaX}px`;
+                            windowData.element.style.height = `${startHeight - deltaY}px`;
+                            windowData.element.style.left = `${startLeft + deltaX}px`;
+                            windowData.element.style.top = `${startTop + deltaY}px`;
+                        }
+                    });
+                    
+                    document.addEventListener('mouseup', () => {
+                        isResizing = false;
+                    });
+                });
+            }
+
+            setupTabDrag(windowData) {
+                const tabsContainer = windowData.element.querySelector('.window-tabs');
+                
+                tabsContainer.addEventListener('dragstart', (e) => {
+                    const tab = e.target.closest('.tab');
+                    if (!tab) return;
+                    
+                    this.draggedTab = {
+                        tab: tab,
+                        sourceWindow: windowData,
+                        tabData: windowData.tabs.find(t => t.id == tab.dataset.tabId)
+                    };
+                    
+                    tab.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+                
+                tabsContainer.addEventListener('dragend', (e) => {
+                    if (this.draggedTab) {
+                        this.draggedTab.tab.classList.remove('dragging');
+                        
+                        // Check if dropped outside any window - create new window
+                        const windowsUnderCursor = document.elementsFromPoint(e.clientX, e.clientY);
+                        const targetWindow = windowsUnderCursor.find(el => el.classList.contains('window'));
+                        
+                        if (!targetWindow && this.draggedTab.sourceWindow.tabs.length > 1) {
+                            // Remove tab from source window
+                            this.closeTab(this.draggedTab.sourceWindow, this.draggedTab.tab);
+                            
+                            // Create new window at drop position
+                            const newWindow = this.createWindow(e.clientX - 400, e.clientY - 50);
+                            
+                            // Update the new window's tab with the dragged tab data
+                            const newTab = newWindow.element.querySelector('.tab');
+                            newTab.querySelector('span:first-child').textContent = this.draggedTab.tabData.title;
+                            
+                            const iframe = newWindow.element.querySelector('.browser-frame');
+                            iframe.src = this.draggedTab.tabData.url;
+                            
+                            const urlBar = newWindow.element.querySelector('.url-bar');
+                            urlBar.value = this.draggedTab.tabData.url;
+                        }
+                        
+                        this.draggedTab = null;
+                    }
+                });
+            }
+
+            setActiveWindow(windowData) {
+                // Remove active class from all windows
+                this.windows.forEach(w => {
+                    w.element.classList.remove('active');
+                });
+                
+                // Set new active window
+                windowData.element.classList.add('active');
+                windowData.element.style.zIndex = this.nextZIndex++;
+                this.activeWindow = windowData;
+            }
+
+            setActiveTab(windowData, tabEl) {
+                const tabs = windowData.element.querySelectorAll('.tab');
+                tabs.forEach(t => t.classList.remove('active'));
+                tabEl.classList.add('active');
+                
+                // Update active tab ID
+                windowData.activeTab = parseInt(tabEl.dataset.tabId);
+            }
+
+            addTab(windowData) {
+                const tabsContainer = windowData.element.querySelector('.window-tabs');
+                const newTabBtn = tabsContainer.querySelector('.new-tab');
+                
+                const tabId = Date.now();
+                const newTab = document.createElement('div');
+                newTab.className = 'tab';
+                newTab.dataset.tabId = tabId;
+                newTab.draggable = true;
+                newTab.innerHTML = `
+                    <span>New Tab</span>
+                    <span class="tab-close">✕</span>
+                `;
+                
+                tabsContainer.insertBefore(newTab, newTabBtn);
+                
+                windowData.tabs.push({
+                    id: tabId,
+                    url: 'https://example.com',
+                    title: 'New Tab'
+                });
+                
+                this.setActiveTab(windowData, newTab);
+            }
+
+            closeTab(windowData, tabEl) {
+                if (windowData.tabs.length <= 1) {
+                    this.closeWindow(windowData);
+                    return;
+                }
+                
+                const tabId = parseInt(tabEl.dataset.tabId);
+                windowData.tabs = windowData.tabs.filter(t => t.id !== tabId);
+                tabEl.remove();
+                
+                // If closed tab was active, activate another
+                if (windowData.activeTab === tabId) {
+                    const firstTab = windowData.element.querySelector('.tab');
+                    if (firstTab) {
+                        this.setActiveTab(windowData, firstTab);
+                    }
+                }
+            }
+
+            closeWindow(windowData) {
+                windowData.element.remove();
+                this.windows.delete(windowData.id);
+                
+                // Activate another window if available
+                if (this.windows.size > 0) {
+                    const nextWindow = this.windows.values().next().value;
+                    this.setActiveWindow(nextWindow);
+                } else {
+                    this.activeWindow = null;
+                }
+            }
+
+            minimizeWindow(windowData) {
+                windowData.minimized = true;
+                windowData.element.style.display = 'none';
+            }
+
+            maximizeWindow(windowData) {
+                if (windowData.maximized) {
+                    // Restore
+                    const bounds = windowData.originalBounds;
+                    windowData.element.style.left = bounds.left;
+                    windowData.element.style.top = bounds.top;
+                    windowData.element.style.width = bounds.width;
+                    windowData.element.style.height = bounds.height;
+                    windowData.maximized = false;
+                } else {
+                    // Maximize
+                    windowData.originalBounds = {
+                        left: windowData.element.style.left,
+                        top: windowData.element.style.top,
+                        width: windowData.element.style.width,
+                        height: windowData.element.style.height
+                    };
+                    
+                    windowData.element.style.left = '0px';
+                    windowData.element.style.top = '0px';
+                    windowData.element.style.width = '100%';
+                    windowData.element.style.height = 'calc(100% - 70px)';
+                    windowData.maximized = true;
+                }
+            }
+
+            tileWindows() {
+                const windowCount = this.windows.size;
+                if (windowCount === 0) return;
+                
+                const desktopRect = this.desktop.getBoundingClientRect();
+                const cols = Math.ceil(Math.sqrt(windowCount));
+                const rows = Math.ceil(windowCount / cols);
+                
+                const windowWidth = desktopRect.width / cols;
+                const windowHeight = (desktopRect.height - 70) / rows;
+                
+                let index = 0;
+                this.windows.forEach(windowData => {
+                    const row = Math.floor(index / cols);
+                    const col = index % cols;
+                    
+                    windowData.element.style.left = `${col * windowWidth}px`;
+                    windowData.element.style.top = `${row * windowHeight}px`;
+                    windowData.element.style.width = `${windowWidth}px`;
+                    windowData.element.style.height = `${windowHeight}px`;
+                    
+                    index++;
+                });
+            }
+
+            cascadeWindows() {
+                let offset = 0;
+                this.windows.forEach(windowData => {
+                    windowData.element.style.left = `${50 + offset}px`;
+                    windowData.element.style.top = `${50 + offset}px`;
+                    windowData.element.style.width = '800px';
+                    windowData.element.style.height = '600px';
+                    offset += 30;
+                });
+            }
+
+            showSnapIndicator(x, y, windowData) {
+                const desktopRect = this.desktop.getBoundingClientRect();
+                const threshold = 50;
+                
+                // Left half snap
+                if (x < threshold) {
+                    this.snapIndicator.style.display = 'block';
+                    this.snapIndicator.style.left = '0';
+                    this.snapIndicator.style.top = '0';
+                    this.snapIndicator.style.width = '50%';
+                    this.snapIndicator.style.height = 'calc(100% - 70px)';
+                }
+                // Right half snap
+                else if (x > desktopRect.width - threshold) {
+                    this.snapIndicator.style.display = 'block';
+                    this.snapIndicator.style.left = '50%';
+                    this.snapIndicator.style.top = '0';
+                    this.snapIndicator.style.width = '50%';
+                    this.snapIndicator.style.height = 'calc(100% - 70px)';
+                }
+                // Top half snap
+                else if (y < threshold) {
+                    this.snapIndicator.style.display = 'block';
+                    this.snapIndicator.style.left = '0';
+                    this.snapIndicator.style.top = '0';
+                    this.snapIndicator.style.width = '100%';
+                    this.snapIndicator.style.height = '50%';
+                } else {
+                    this.snapIndicator.style.display = 'none';
+                }
+            }
+
+            hideSnapIndicator() {
+                this.snapIndicator.style.display = 'none';
+            }
+
+            checkSnapZones(x, y, windowData) {
+                const desktopRect = this.desktop.getBoundingClientRect();
+                const threshold = 50;
+                
+                // Left half snap
+                if (x < threshold) {
+                    windowData.element.style.left = '0';
+                    windowData.element.style.top = '0';
+                    windowData.element.style.width = '50%';
+                    windowData.element.style.height = 'calc(100% - 70px)';
+                }
+                // Right half snap
+                else if (x > desktopRect.width - threshold) {
+                    windowData.element.style.left = '50%';
+                    windowData.element.style.top = '0';
+                    windowData.element.style.width = '50%';
+                    windowData.element.style.height = 'calc(100% - 70px)';
+                }
+                // Top half snap
+                else if (y < threshold) {
+                    windowData.element.style.left = '0';
+                    windowData.element.style.top = '0';
+                    windowData.element.style.width = '100%';
+                    windowData.element.style.height = '50%';
+                }
+            }
+
+            showContextMenu(x, y) {
+                this.contextMenu.style.display = 'block';
+                this.contextMenu.style.left = `${x}px`;
+                this.contextMenu.style.top = `${y}px`;
+            }
+
+            hideContextMenu() {
+                this.contextMenu.style.display = 'none';
+            }
+        }
+
+        // Initialize the window manager
+        const cometWM = new CometWindowManager();
+    </script>
+</body>
+</html>
+            
